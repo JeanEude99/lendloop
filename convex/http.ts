@@ -1,25 +1,75 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { Webhook } from "svix";
 
 const http = httpRouter();
 
-function verifyBearerToken(request: Request): boolean {
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  if (a.length !== b.length) return false;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode("comparison-key"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const [sigA, sigB] = await Promise.all([
+    crypto.subtle.sign("HMAC", key, encoder.encode(a)),
+    crypto.subtle.sign("HMAC", key, encoder.encode(b)),
+  ]);
+  const arrA = new Uint8Array(sigA);
+  const arrB = new Uint8Array(sigB);
+  let result = 0;
+  for (let i = 0; i < arrA.length; i++) {
+    result |= arrA[i] ^ arrB[i];
+  }
+  return result === 0;
+}
+
+async function verifyBearerToken(request: Request): Promise<boolean> {
   const authHeader = request.headers.get("Authorization");
   if (!authHeader?.startsWith("Bearer ")) return false;
   const token = authHeader.slice(7);
   const expected = process.env.N8N_BEARER_TOKEN;
   if (!expected) return false;
-  return token === expected;
+  return timingSafeEqual(token, expected);
 }
 
-// Clerk webhook (existing)
+// Clerk webhook — verified with Svix signature
 http.route({
   path: "/clerk-webhook",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    const webhookSecret = process.env.CLERK_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      console.error("[clerk-webhook] CLERK_WEBHOOK_SECRET not configured");
+      return new Response("Server misconfigured", { status: 500 });
+    }
+
+    const svixId = request.headers.get("svix-id");
+    const svixTimestamp = request.headers.get("svix-timestamp");
+    const svixSignature = request.headers.get("svix-signature");
+
+    if (!svixId || !svixTimestamp || !svixSignature) {
+      return new Response("Missing Svix headers", { status: 400 });
+    }
+
     const body = await request.text();
-    const event = JSON.parse(body);
+
+    const wh = new Webhook(webhookSecret);
+    let event: any;
+    try {
+      event = wh.verify(body, {
+        "svix-id": svixId,
+        "svix-timestamp": svixTimestamp,
+        "svix-signature": svixSignature,
+      });
+    } catch {
+      console.error("[clerk-webhook] Invalid signature");
+      return new Response("Invalid signature", { status: 401 });
+    }
 
     switch (event.type) {
       case "user.created":
@@ -54,7 +104,7 @@ http.route({
   path: "/api/log-event",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    if (!verifyBearerToken(request)) {
+    if (!(await verifyBearerToken(request))) {
       return new Response("Unauthorized", { status: 401 });
     }
 
@@ -79,7 +129,7 @@ http.route({
   path: "/api/overdue-loans",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    if (!verifyBearerToken(request)) {
+    if (!(await verifyBearerToken(request))) {
       return new Response("Unauthorized", { status: 401 });
     }
 
@@ -97,7 +147,7 @@ http.route({
   path: "/api/mark-reminded",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    if (!verifyBearerToken(request)) {
+    if (!(await verifyBearerToken(request))) {
       return new Response("Unauthorized", { status: 401 });
     }
 
@@ -119,7 +169,7 @@ http.route({
   path: "/api/get-user-email",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    if (!verifyBearerToken(request)) {
+    if (!(await verifyBearerToken(request))) {
       return new Response("Unauthorized", { status: 401 });
     }
 

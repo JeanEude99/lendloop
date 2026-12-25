@@ -85,6 +85,10 @@ npx convex env set CONVEX_ADMIN_CLERK_ID "<your-clerk-user-id>"
    - Go to **Webhooks** in the Clerk dashboard
    - Add endpoint: `<your-convex-url>/clerk-webhook`
    - Subscribe to: `user.created`, `user.updated`, `user.deleted`
+   - Copy the **Signing Secret** (starts with `whsec_`) and set it in Convex:
+     ```bash
+     npx convex env set CLERK_WEBHOOK_SECRET "whsec_..."
+     ```
 
 ### 5. Start n8n (Docker)
 
@@ -307,6 +311,7 @@ See `.env.example` for the full list. Key variables:
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Next.js | Clerk publishable key |
 | `CLERK_SECRET_KEY` | Next.js | Clerk secret key |
 | `CLERK_FRONTEND_API_URL` | Convex | Clerk Frontend API URL for auth config |
+| `CLERK_WEBHOOK_SECRET` | Convex | Clerk webhook signing secret (starts with `whsec_`) |
 | `CONVEX_ADMIN_CLERK_ID` | Convex | Clerk user ID of the first admin |
 | `N8N_WEBHOOK_URL` | Convex | n8n webhook endpoint URL |
 | `N8N_WEBHOOK_SECRET` | Convex + n8n | Shared HMAC secret (min 32 chars) |

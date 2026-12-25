@@ -37,6 +37,14 @@ export const create = mutation({
       throw new Error("This tool has been suspended");
     }
 
+    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dateRegex.test(args.startDate) || isNaN(Date.parse(args.startDate))) {
+      throw new Error("Invalid start date format (expected YYYY-MM-DD)");
+    }
+    if (!dateRegex.test(args.endDate) || isNaN(Date.parse(args.endDate))) {
+      throw new Error("Invalid end date format (expected YYYY-MM-DD)");
+    }
+
     const today = new Date().toISOString().split("T")[0];
     if (args.startDate < today) {
       throw new Error("Start date must be today or later");
