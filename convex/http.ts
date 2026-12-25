@@ -6,7 +6,6 @@ import { Webhook } from "svix";
 const http = httpRouter();
 
 async function timingSafeEqual(a: string, b: string): Promise<boolean> {
-  if (a.length !== b.length) return false;
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
