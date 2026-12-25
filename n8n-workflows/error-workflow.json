@@ -1,0 +1,71 @@
+{
+  "name": "LendLoop - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract error details for logging\nconst errorData = $input.first().json;\n\nconst errorLog = {\n  timestamp: new Date().toISOString(),\n  workflowName: errorData.workflow?.name || 'Unknown',\n  workflowId: errorData.workflow?.id || 'Unknown',\n  executionId: errorData.execution?.id || 'Unknown',\n  errorMessage: errorData.execution?.error?.message || 'Unknown error',\n  errorNode: errorData.execution?.lastNodeExecuted || 'Unknown',\n};\n\nconsole.error('[LENDLOOP ERROR]', JSON.stringify(errorLog, null, 2));\n\nreturn [{ json: errorLog }];"
+      },
+      "id": "log-error",
+      "name": "Log Error Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_HTTP_URL }}/api/log-event",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"type\": \"request_notification\",\n  \"status\": \"failed\",\n  \"referenceId\": \"error-{{ $json.executionId }}\",\n  \"payload\": {\n    \"workflowName\": \"{{ $json.workflowName }}\",\n    \"errorNode\": \"{{ $json.errorNode }}\",\n    \"channel\": \"error\"\n  },\n  \"error\": \"{{ $json.errorMessage }}\"\n}",
+        "options": {
+          "retry": {
+            "maxTries": 2
+          }
+        }
+      },
+      "id": "log-to-convex",
+      "name": "Log Error to Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_ME",
+          "name": "Convex Bearer Token"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [{ "node": "Log Error Details", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log Error Details": {
+      "main": [
+        [{ "node": "Log Error to Convex", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    { "name": "lendloop" },
+    { "name": "error-handling" }
+  ],
+  "triggerCount": 1
+}
