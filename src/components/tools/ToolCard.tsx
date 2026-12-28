@@ -9,7 +9,7 @@ import {
   type Category,
   type Condition,
 } from "@/lib/categories";
-import { formatDay } from "@/lib/dates";
+import { daysUntil, formatDay } from "@/lib/dates";
 
 interface ToolCardPublicProps {
   variant: "public";
@@ -63,6 +63,8 @@ export function ToolCard(props: ToolCardProps) {
     actions,
   } = props;
 
+  const isOverdue = !isAvailable && !!dueBack && daysUntil(dueBack) < 0;
+
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border bg-card transition-shadow hover:shadow-lg hover:shadow-primary/5">
       <div
@@ -75,13 +77,15 @@ export function ToolCard(props: ToolCardProps) {
           className={`absolute left-3 top-3 rounded-md px-2 py-1 text-xs font-semibold ${
             isAvailable
               ? "bg-primary text-primary-foreground"
-              : "bg-accent text-accent-foreground"
+              : isOverdue
+                ? "bg-destructive text-white"
+                : "bg-accent text-accent-foreground"
           }`}
         >
           {isAvailable
             ? "Available"
             : dueBack
-              ? `Due back ${formatDay(dueBack)}`
+              ? `${isOverdue ? "Overdue since" : "Due back"} ${formatDay(dueBack)}`
               : "Lent out"}
         </span>
       </div>

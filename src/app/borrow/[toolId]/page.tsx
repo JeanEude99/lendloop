@@ -224,7 +224,9 @@ function BorrowForm() {
                 {submitting && (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 )}
-                Submit Borrow Request
+                {/* Page translators replace bare text nodes, which would make
+                    React crash when it inserts the spinner before one */}
+                <span>Submit Borrow Request</span>
               </Button>
             </form>
           </CardContent>

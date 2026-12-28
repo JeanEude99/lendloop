@@ -295,6 +295,21 @@ Same procedure as the webhook secret. Update both sides, then run `scripts/setup
 
 ---
 
+## 8. Internationalization
+
+**What:** Offer the app and its emails in more than one language, starting with English and French.
+
+**Why:** Neighbourhoods are often multilingual, and browser translation does not cover emails. The app is English-only for now, to stay within the scope of the assignment.
+
+**How:**
+- Move UI strings into one message file per language, using a library such as `next-intl`
+- Add a `locale` field to the `users` table and a language switcher that updates it
+- Return error codes instead of English sentences from Convex, and translate them in the UI
+- Pass the active locale to the date helpers in `src/lib/dates.ts`, which use `en-US` today
+- Return the recipient's `locale` with their email address, so n8n picks the matching template
+
+---
+
 ## Summary
 
 | Area | Current State | Production Action |
@@ -303,8 +318,9 @@ Same procedure as the webhook secret. Update both sides, then run `scripts/setup
 | Auth | Clerk free tier | Clerk Pro (custom domain, branding) |
 | Email | Resend free / mock | Resend paid + custom domain |
 | Monitoring | Console logs | Sentry + Datadog dashboards |
-| CI/CD | Manual | GitHub Actions + Vercel auto-deploy |
+| CI/CD | GitHub Actions (lint, types, tests) | Add Vercel auto-deploy |
 | Rate Limiting | None | Token-bucket in Convex + edge rate limit |
 | Security | HMAC + Bearer + RBAC | Add CSP, CORS, replay prevention, GDPR |
 | Database | Convex free tier | Convex Team plan + migration procedures |
 | Secrets | .env files | Vault / Vercel encrypted env vars + rotation SOP |
+| Languages | English only | English + French, saved per user |
