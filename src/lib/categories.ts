@@ -14,6 +14,11 @@ export const CONDITIONS = [
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number]["value"];
+export type Condition = (typeof CONDITIONS)[number]["value"];
+
+export function parseCategory(value: string | null): Category | undefined {
+  return CATEGORIES.find((c) => c.value === value)?.value;
+}
 
 export function getCategoryLabel(value: string): string {
   return CATEGORIES.find((c) => c.value === value)?.label ?? value;

@@ -85,7 +85,9 @@ export const markReminded = internalMutation({
 export const getUserEmail = internalQuery({
   args: { referenceId: v.string() },
   handler: async (ctx, { referenceId }) => {
-    const request = await ctx.db.get(referenceId as any);
+    const requestId = ctx.db.normalizeId("borrowRequests", referenceId);
+    if (!requestId) return null;
+    const request = await ctx.db.get(requestId);
     if (!request) return null;
 
     const borrower = await ctx.db.get(request.borrowerId);
@@ -116,7 +118,7 @@ export const listByReference = query({
       _id: e._id,
       type: e.type,
       status: e.status,
-      channel: (e.payload as any)?.channel ?? "email",
+      channel: e.payload?.channel ?? "email",
       sentAt: e.sentAt,
       _creationTime: e._creationTime,
     }));

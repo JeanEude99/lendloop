@@ -15,7 +15,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - run: npm ci --legacy-peer-deps
@@ -23,16 +23,7 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Convex codegen
-        if: env.CONVEX_DEPLOY_KEY != ''
-        env:
-          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: npx convex codegen --typecheck disable
-
       - name: Typecheck
-        if: env.CONVEX_DEPLOY_KEY != ''
-        env:
-          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: npm run typecheck
 
       - name: Unit tests

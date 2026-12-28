@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import {
   Card,
@@ -8,6 +8,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { formatRange } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RequestStatusBadge } from "./RequestStatusBadge";
@@ -15,11 +17,12 @@ import { ClipboardList } from "lucide-react";
 import { useState } from "react";
 
 export function MyRequests() {
-  const requests = useQuery(api.borrowRequests.listMyRequests);
+  const { isAuthenticated } = useConvexAuth();
+  const requests = useQuery(api.borrowRequests.listMyRequests, isAuthenticated ? undefined : "skip");
   const cancel = useMutation(api.borrowRequests.cancel);
   const [cancelling, setCancelling] = useState<string | null>(null);
 
-  async function handleCancel(requestId: any) {
+  async function handleCancel(requestId: Id<"borrowRequests">) {
     setCancelling(requestId);
     try {
       await cancel({ requestId });
@@ -72,7 +75,7 @@ export function MyRequests() {
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground">
-                {req.startDate} → {req.endDate}
+                {formatRange(req.startDate, req.endDate)}
               </p>
               {req.status === "pending" && (
                 <Button

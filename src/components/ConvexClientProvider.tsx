@@ -19,7 +19,7 @@ function ConvexClerkProvider({ children }: { children: ReactNode }) {
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <ClerkProvider>
+    <ClerkProvider afterSignOutUrl="/">
       <ConvexClerkProvider>{children}</ConvexClerkProvider>
     </ClerkProvider>
   );

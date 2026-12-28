@@ -1,26 +1,32 @@
 "use client";
 
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { getCategoryLabel, getConditionLabel } from "@/lib/categories";
-import { Wrench, ShieldCheck } from "lucide-react";
 import { ReactNode } from "react";
+import { ShieldCheck } from "lucide-react";
+import { ToolIcon } from "@/components/tools/ToolIcon";
+import {
+  getCategoryLabel,
+  getConditionLabel,
+  type Category,
+  type Condition,
+} from "@/lib/categories";
+import { formatDay } from "@/lib/dates";
 
 interface ToolCardPublicProps {
   variant: "public";
   name: string;
-  category: string;
+  category: Category;
 }
 
 interface ToolCardFullProps {
   variant: "full";
   name: string;
-  category: string;
-  condition: string;
+  category: Category;
+  condition: Condition;
   description?: string;
   ownerName?: string;
   isTrustedLender?: boolean;
   isAvailable: boolean;
+  dueBack?: string;
   isOwn?: boolean;
   actions?: ReactNode;
 }
@@ -32,62 +38,85 @@ export function ToolCard(props: ToolCardProps) {
 
   if (props.variant === "public") {
     return (
-      <Card className="transition-shadow hover:shadow-md">
-        <CardHeader className="pb-3">
-          <div className="flex items-start justify-between">
-            <CardTitle className="text-base font-semibold leading-tight">
-              {name}
-            </CardTitle>
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10">
-              <Wrench className="h-4 w-4 text-primary" />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <Badge variant="secondary">{getCategoryLabel(category)}</Badge>
-        </CardContent>
-      </Card>
+      <article className="flex items-center gap-4 rounded-xl border bg-card p-3">
+        <div className="pegboard flex size-16 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary">
+          <ToolIcon category={category} className="size-8" />
+        </div>
+        <div className="min-w-0">
+          <h3 className="font-semibold leading-snug">{name}</h3>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {getCategoryLabel(category)}
+          </p>
+        </div>
+      </article>
     );
   }
 
-  const { condition, description, ownerName, isTrustedLender, isAvailable, isOwn, actions } =
-    props;
+  const {
+    condition,
+    description,
+    ownerName,
+    isTrustedLender,
+    isAvailable,
+    dueBack,
+    isOwn,
+    actions,
+  } = props;
 
   return (
-    <Card className="flex flex-col transition-shadow hover:shadow-md">
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <CardTitle className="text-base font-semibold leading-tight">
-            {name}
-          </CardTitle>
-          <Badge variant={isAvailable ? "default" : "secondary"}>
-            {isAvailable ? "Available" : "Lent Out"}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="flex-1 space-y-2">
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="outline">{getCategoryLabel(category)}</Badge>
-          <Badge variant="outline">{getConditionLabel(condition)}</Badge>
-        </div>
+    <article className="flex flex-col overflow-hidden rounded-xl border bg-card transition-shadow hover:shadow-lg hover:shadow-primary/5">
+      <div
+        className={`pegboard relative flex h-32 items-center justify-center bg-secondary ${
+          isAvailable ? "text-primary" : "text-muted-foreground"
+        }`}
+      >
+        <ToolIcon category={category} className="size-14" />
+        <span
+          className={`absolute left-3 top-3 rounded-md px-2 py-1 text-xs font-semibold ${
+            isAvailable
+              ? "bg-primary text-primary-foreground"
+              : "bg-accent text-accent-foreground"
+          }`}
+        >
+          {isAvailable
+            ? "Available"
+            : dueBack
+              ? `Due back ${formatDay(dueBack)}`
+              : "Lent out"}
+        </span>
+      </div>
+
+      <div className="flex flex-1 flex-col p-4">
+        <h3 className="text-base font-semibold leading-snug">{name}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {getCategoryLabel(category)}, {getConditionLabel(condition).toLowerCase()}
+        </p>
         {description && (
-          <p className="text-sm text-muted-foreground line-clamp-2">
+          <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-foreground/80">
             {description}
           </p>
         )}
-        {ownerName && !isOwn && (
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            Listed by {ownerName}
-            {isTrustedLender && (
-              <span className="inline-flex items-center gap-0.5 text-primary">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Trusted
+        <div className="mt-auto pt-4">
+          {ownerName && !isOwn && (
+            <p className="mb-4 flex items-center gap-2 text-sm">
+              <span
+                aria-hidden
+                className="flex size-7 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground"
+              >
+                {ownerName.charAt(0)}
               </span>
-            )}
-          </p>
-        )}
-      </CardContent>
-      {actions && <CardFooter className="pt-0">{actions}</CardFooter>}
-    </Card>
+              {ownerName}
+              {isTrustedLender && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+                  <ShieldCheck className="size-3.5" aria-hidden />
+                  Trusted
+                </span>
+              )}
+            </p>
+          )}
+          {actions}
+        </div>
+      </div>
+    </article>
   );
 }

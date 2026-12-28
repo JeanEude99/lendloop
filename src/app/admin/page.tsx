@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useRouter } from "next/navigation";
 import {
@@ -28,8 +28,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DeleteToolDialog } from "@/components/tools/DeleteToolDialog";
 import { RequestStatusBadge } from "@/components/dashboard/RequestStatusBadge";
+import { formatRange } from "@/lib/dates";
 import { getCategoryLabel } from "@/lib/categories";
 import {
   Wrench,
@@ -44,7 +44,8 @@ import {
 import { useEffect, useState } from "react";
 
 function StatsCards() {
-  const stats = useQuery(api.admin.stats);
+  const { isAuthenticated } = useConvexAuth();
+  const stats = useQuery(api.admin.stats, isAuthenticated ? undefined : "skip");
 
   if (stats === undefined) {
     return (
@@ -84,7 +85,8 @@ function StatsCards() {
 }
 
 function UsersTab() {
-  const users = useQuery(api.admin.listAllUsers);
+  const { isAuthenticated } = useConvexAuth();
+  const users = useQuery(api.admin.listAllUsers, isAuthenticated ? undefined : "skip");
   const setTrusted = useMutation(api.admin.setTrustedLender);
   const suspend = useMutation(api.admin.suspendUser);
   const [acting, setActing] = useState<string | null>(null);
@@ -178,7 +180,8 @@ function UsersTab() {
 }
 
 function ToolsTab() {
-  const tools = useQuery(api.admin.listAllTools);
+  const { isAuthenticated } = useConvexAuth();
+  const tools = useQuery(api.admin.listAllTools, isAuthenticated ? undefined : "skip");
   const adminRemove = useMutation(api.tools.adminRemove);
   const [removing, setRemoving] = useState<string | null>(null);
 
@@ -244,11 +247,13 @@ function ToolsTab() {
   );
 }
 
+type LoanFilter = "all" | "active" | "returned" | "overdue";
+
 function LoansTab() {
-  const [filter, setFilter] = useState<string>("all");
+  const [filter, setFilter] = useState<LoanFilter>("all");
   const loans = useQuery(
     api.admin.listAllLoans,
-    filter !== "all" ? { statusFilter: filter as any } : {}
+    filter !== "all" ? { statusFilter: filter } : {}
   );
 
   if (loans === undefined) {
@@ -259,7 +264,7 @@ function LoansTab() {
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <span className="text-sm text-muted-foreground">Filter:</span>
-        <Select value={filter} onValueChange={setFilter}>
+        <Select value={filter} onValueChange={(v) => setFilter(v ?? "all")}>
           <SelectTrigger className="w-40">
             <SelectValue />
           </SelectTrigger>
@@ -297,7 +302,7 @@ function LoansTab() {
                   <TableCell>{loan.lenderName}</TableCell>
                   <TableCell>{loan.borrowerName}</TableCell>
                   <TableCell className="text-muted-foreground">
-                    {loan.startDate} → {loan.endDate}
+                    {formatRange(loan.startDate, loan.endDate)}
                   </TableCell>
                   <TableCell>
                     <RequestStatusBadge status={loan.status} />

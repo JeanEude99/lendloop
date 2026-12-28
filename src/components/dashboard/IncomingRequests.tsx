@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import {
   Card,
@@ -8,6 +8,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { getErrorMessage } from "@/lib/errors";
+import { formatRange } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RequestStatusBadge } from "./RequestStatusBadge";
@@ -15,14 +18,15 @@ import { Check, X, Inbox } from "lucide-react";
 import { useState } from "react";
 
 export function IncomingRequests() {
-  const requests = useQuery(api.borrowRequests.listIncoming);
+  const { isAuthenticated } = useConvexAuth();
+  const requests = useQuery(api.borrowRequests.listIncoming, isAuthenticated ? undefined : "skip");
   const approve = useMutation(api.borrowRequests.approve);
   const decline = useMutation(api.borrowRequests.decline);
   const [acting, setActing] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   async function handleAction(
-    requestId: any,
+    requestId: Id<"borrowRequests">,
     action: "approve" | "decline"
   ) {
     setError("");
@@ -33,8 +37,8 @@ export function IncomingRequests() {
       } else {
         await decline({ requestId });
       }
-    } catch (err: any) {
-      setError(err.message || `Failed to ${action}`);
+    } catch (err) {
+      setError(getErrorMessage(err, `Could not ${action} this request. Try again.`));
     } finally {
       setActing(null);
     }
@@ -81,7 +85,7 @@ export function IncomingRequests() {
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">
-              {req.startDate} → {req.endDate}
+              {formatRange(req.startDate, req.endDate)}
             </p>
             {req.message && (
               <p className="mt-1 text-sm italic text-muted-foreground">

@@ -1,19 +1,25 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useSearchParams } from "next/navigation";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { ToolGrid } from "@/components/tools/ToolGrid";
 import { CategoryFilter } from "@/components/tools/CategoryFilter";
-import { Button } from "@/components/ui/button";
+import { cn } from "cn";
+import { buttonVariants } from "@/components/ui/button";
+import { parseCategory } from "@/lib/categories";
 import Link from "next/link";
 import { Suspense } from "react";
 
 function BrowseContent() {
   const searchParams = useSearchParams();
-  const category = searchParams.get("category") as any;
-  const tools = useQuery(api.tools.listAll, category ? { category } : {});
+  const category = parseCategory(searchParams.get("category"));
+  const { isAuthenticated } = useConvexAuth();
+  const tools = useQuery(
+    api.tools.listAll,
+    isAuthenticated ? { category } : "skip"
+  );
   const currentUser = useQuery(api.users.currentUser);
 
   return (
@@ -37,23 +43,19 @@ function BrowseContent() {
               ownerName={tool.ownerName}
               isTrustedLender={tool.isTrustedLender}
               isAvailable={tool.isAvailable}
+              dueBack={tool.activeLoan?.endDate}
               isOwn={isOwn}
               actions={
                 !isOwn && tool.isAvailable ? (
-                  <Link href={`/borrow/${tool._id}`} className="w-full">
-                    <Button size="sm" className="w-full">
-                      Request to Borrow
-                    </Button>
+                  <Link
+                    href={`/borrow/${tool._id}`}
+                    className={cn(buttonVariants(), "w-full")}
+                  >
+                    Request to borrow
                   </Link>
                 ) : isOwn ? (
-                  <span className="text-xs text-muted-foreground">
-                    Your tool
-                  </span>
-                ) : (
-                  <span className="text-xs text-muted-foreground">
-                    Currently unavailable
-                  </span>
-                )
+                  <p className="text-sm text-muted-foreground">Your tool</p>
+                ) : null
               }
             />
           );
@@ -67,9 +69,9 @@ export default function BrowsePage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold tracking-tight">Browse Tools</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Browse tools</h1>
         <p className="mt-1 text-muted-foreground">
-          Find tools available in your neighborhood
+          Everything your neighbours are lending, including what is out on loan.
         </p>
       </div>
       <div className="space-y-6">

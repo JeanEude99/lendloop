@@ -22,7 +22,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CATEGORIES, CONDITIONS } from "@/lib/categories";
+import {
+  CATEGORIES,
+  CONDITIONS,
+  type Category,
+  type Condition,
+} from "@/lib/categories";
+import { getErrorMessage } from "@/lib/errors";
 import { Plus, Pencil } from "lucide-react";
 
 interface ToolFormDialogProps {
@@ -31,18 +37,18 @@ interface ToolFormDialogProps {
     _id: Id<"tools">;
     name: string;
     description: string;
-    category: string;
-    condition: string;
+    category: Category;
+    condition: Condition;
   };
-  trigger?: React.ReactNode;
+  trigger?: React.ReactElement;
 }
 
 export function ToolFormDialog({ mode, tool, trigger }: ToolFormDialogProps) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(tool?.name ?? "");
   const [description, setDescription] = useState(tool?.description ?? "");
-  const [category, setCategory] = useState(tool?.category ?? "");
-  const [condition, setCondition] = useState(tool?.condition ?? "");
+  const [category, setCategory] = useState<Category | "">(tool?.category ?? "");
+  const [condition, setCondition] = useState<Condition | "">(tool?.condition ?? "");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -91,21 +97,21 @@ export function ToolFormDialog({ mode, tool, trigger }: ToolFormDialogProps) {
           toolId: tool._id,
           name: name.trim(),
           description: description.trim(),
-          category: category as any,
-          condition: condition as any,
+          category,
+          condition,
         });
       } else {
         await createTool({
           name: name.trim(),
           description: description.trim(),
-          category: category as any,
-          condition: condition as any,
+          category,
+          condition,
         });
       }
       setOpen(false);
       resetForm();
-    } catch (err: any) {
-      setError(err.message ?? "Something went wrong");
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not save this tool. Try again."));
     } finally {
       setSubmitting(false);
     }
@@ -125,21 +131,23 @@ export function ToolFormDialog({ mode, tool, trigger }: ToolFormDialogProps) {
         if (!v) resetForm();
       }}
     >
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button size="sm" className="gap-2">
-            {mode === "create" ? (
-              <>
-                <Plus className="h-4 w-4" /> Add Tool
-              </>
-            ) : (
-              <>
-                <Pencil className="h-4 w-4" /> Edit
-              </>
-            )}
-          </Button>
-        )}
-      </DialogTrigger>
+      <DialogTrigger
+        render={
+          trigger ?? (
+            <Button size="sm" className="gap-2">
+              {mode === "create" ? (
+                <>
+                  <Plus className="h-4 w-4" /> Add Tool
+                </>
+              ) : (
+                <>
+                  <Pencil className="h-4 w-4" /> Edit
+                </>
+              )}
+            </Button>
+          )
+        }
+      />
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -160,7 +168,7 @@ export function ToolFormDialog({ mode, tool, trigger }: ToolFormDialogProps) {
 
           <div className="space-y-2">
             <Label htmlFor="tool-category">Category *</Label>
-            <Select value={category} onValueChange={setCategory}>
+            <Select value={category} onValueChange={(v) => setCategory(v ?? "")}>
               <SelectTrigger id="tool-category">
                 <SelectValue placeholder="Select a category" />
               </SelectTrigger>
@@ -176,7 +184,7 @@ export function ToolFormDialog({ mode, tool, trigger }: ToolFormDialogProps) {
 
           <div className="space-y-2">
             <Label htmlFor="tool-condition">Condition *</Label>
-            <Select value={condition} onValueChange={setCondition}>
+            <Select value={condition} onValueChange={(v) => setCondition(v ?? "")}>
               <SelectTrigger id="tool-condition">
                 <SelectValue placeholder="Select condition" />
               </SelectTrigger>

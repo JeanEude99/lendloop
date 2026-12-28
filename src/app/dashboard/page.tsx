@@ -2,119 +2,105 @@
 
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
-import { useSearchParams } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IncomingRequests } from "@/components/dashboard/IncomingRequests";
 import { MyRequests } from "@/components/dashboard/MyRequests";
 import { ActiveLoans } from "@/components/dashboard/ActiveLoans";
-import { Wrench, Inbox, ClipboardList, Handshake } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
+const TABS = ["incoming", "my-requests", "loans"];
+
 function DashboardContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const currentUser = useQuery(api.users.currentUser);
-  const counts = useQuery(api.loans.dashboardCounts);
+  const counts = useQuery(api.loans.dashboardCounts, currentUser ? undefined : "skip");
 
-  const defaultTab = searchParams.get("tab") ?? "incoming";
+  const requestedTab = searchParams.get("tab");
+  const tab = requestedTab && TABS.includes(requestedTab) ? requestedTab : "incoming";
+
+  if (currentUser === null) {
+    return (
+      <div className="py-12 text-center text-muted-foreground">
+        We&apos;re still setting up your account. This page updates by itself.
+      </div>
+    );
+  }
 
   if (currentUser === undefined || counts === undefined) {
     return (
       <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-28 rounded-xl" />
-          ))}
-        </div>
+        <Skeleton className="h-24 rounded-xl" />
         <Skeleton className="h-96 rounded-xl" />
       </div>
     );
   }
 
-  if (currentUser === null) {
-    return (
-      <div className="py-12 text-center text-muted-foreground">
-        User not found — sync may be pending.
-      </div>
-    );
-  }
-
   const stats = [
-    {
-      label: "My Listings",
-      value: counts.myToolsCount,
-      icon: Wrench,
-      href: "/my-tools",
-    },
-    {
-      label: "Pending Requests",
-      value: counts.pendingIncomingCount,
-      icon: Inbox,
-      href: "/dashboard?tab=incoming",
-    },
-    {
-      label: "Borrowed",
-      value: counts.activeBorrowedCount,
-      icon: ClipboardList,
-      href: "/dashboard?tab=my-requests",
-    },
-    {
-      label: "Lent Out",
-      value: counts.activeLentCount,
-      icon: Handshake,
-      href: "/dashboard?tab=loans",
-    },
+    { label: "Waiting for your answer", value: counts.pendingIncomingCount, href: "/dashboard?tab=incoming" },
+    { label: "Tools you lent", value: counts.activeLentCount, href: "/dashboard?tab=loans" },
+    { label: "Tools you borrowed", value: counts.activeBorrowedCount, href: "/dashboard?tab=loans" },
+    { label: "Your listings", value: counts.myToolsCount, href: "/my-tools" },
   ];
+
+  const pending = counts.pendingIncomingCount;
 
   return (
     <>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold tracking-tight">
-          Welcome back, {currentUser.name?.split(" ")[0] ?? "there"}
-        </h1>
-        <p className="mt-1 text-muted-foreground">
-          Here&apos;s your activity at a glance
-        </p>
-        {currentUser.role === "admin" && (
-          <Badge variant="default" className="mt-2">
-            Admin
-          </Badge>
-        )}
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">
+            Hi, {currentUser.name.split(" ")[0]}
+          </h1>
+          <p className="mt-1 text-muted-foreground">
+            {pending > 0
+              ? `${pending} neighbour${pending === 1 ? " is" : "s are"} waiting for your answer.`
+              : "Nobody is waiting on you right now."}
+          </p>
+        </div>
+        <Link href="/browse" className={buttonVariants()}>
+          Find a tool
+        </Link>
       </div>
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-10 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
         {stats.map((stat) => (
-          <Link key={stat.label} href={stat.href}>
-            <Card className="transition-colors hover:bg-secondary/50">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  {stat.label}
-                </CardTitle>
-                <stat.icon className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-bold">{stat.value}</p>
-              </CardContent>
-            </Card>
+          <Link
+            key={stat.label}
+            href={stat.href}
+            scroll={false}
+            className="flex flex-col-reverse justify-end bg-card p-5 transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            <span className="mt-1 text-sm text-muted-foreground">
+              {stat.label}
+            </span>
+            <span className="font-heading text-3xl font-bold tabular-nums">
+              {stat.value}
+            </span>
           </Link>
         ))}
       </div>
 
-      <Tabs defaultValue={defaultTab}>
+      <Tabs
+        value={tab}
+        onValueChange={(value) =>
+          router.replace(`/dashboard?tab=${value}`, { scroll: false })
+        }
+      >
         <TabsList className="mb-4">
-          <TabsTrigger value="incoming">
-            Incoming Requests
-            {counts.pendingIncomingCount > 0 && (
-              <Badge variant="secondary" className="ml-2">
-                {counts.pendingIncomingCount}
-              </Badge>
-            )}
+          <TabsTrigger value="incoming" className="px-3">
+            Incoming requests
           </TabsTrigger>
-          <TabsTrigger value="my-requests">My Requests</TabsTrigger>
-          <TabsTrigger value="loans">Active Loans</TabsTrigger>
+          <TabsTrigger value="my-requests" className="px-3">
+            My requests
+          </TabsTrigger>
+          <TabsTrigger value="loans" className="px-3">
+            Loans
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="incoming">
           <IncomingRequests />
@@ -132,7 +118,7 @@ function DashboardContent() {
 
 export default function DashboardPage() {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
       <Suspense>
         <DashboardContent />
       </Suspense>

@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { SignInButton, UserButton, useAuth } from "@clerk/nextjs";
+import { usePathname } from "next/navigation";
+import { useQuery } from "convex/react";
 import { useState } from "react";
+import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Menu, Wrench } from "lucide-react";
@@ -17,10 +20,12 @@ const NAV_LINKS = [
 
 export function Header() {
   const { isSignedIn } = useAuth();
+  const pathname = usePathname();
+  const currentUser = useQuery(api.users.currentUser);
   const [open, setOpen] = useState(false);
 
   const visibleLinks = NAV_LINKS.filter((link) => {
-    if ("admin" in link && link.admin) return false;
+    if ("admin" in link) return currentUser?.role === "admin";
     if ("auth" in link && link.auth && !isSignedIn) return false;
     return true;
   });
@@ -40,7 +45,8 @@ export function Header() {
             <Link
               key={link.href}
               href={link.href}
-              className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              aria-current={pathname === link.href ? "page" : undefined}
+              className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground"
             >
               {link.label}
             </Link>
@@ -50,7 +56,6 @@ export function Header() {
         <div className="flex items-center gap-3">
           {isSignedIn ? (
             <UserButton
-              afterSignOutUrl="/"
               appearance={{
                 elements: {
                   avatarBox: "h-9 w-9",
@@ -64,11 +69,11 @@ export function Header() {
           )}
 
           <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild className="md:hidden">
-              <Button variant="ghost" size="icon">
-                <Menu className="h-5 w-5" />
-                <span className="sr-only">Open menu</span>
-              </Button>
+            <SheetTrigger
+              className="md:hidden inline-flex items-center justify-center rounded-md h-9 w-9 hover:bg-secondary transition-colors"
+            >
+              <Menu className="h-5 w-5" />
+              <span className="sr-only">Open menu</span>
             </SheetTrigger>
             <SheetContent side="right" className="w-72">
               <nav className="mt-8 flex flex-col gap-2">

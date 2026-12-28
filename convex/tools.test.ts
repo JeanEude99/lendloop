@@ -1,6 +1,7 @@
 import { expect, test, describe } from "vitest";
 import { convexTest } from "convex-test";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
 async function seedUser(
@@ -19,7 +20,7 @@ async function seedUser(
 
 async function seedTool(
   t: ReturnType<typeof convexTest>,
-  ownerId: any,
+  ownerId: Id<"users">,
   overrides?: Partial<{ name: string; isAvailable: boolean; isSuspended: boolean }>
 ) {
   return t.run(async (ctx) => {
@@ -224,5 +225,43 @@ describe("tools.remove", () => {
 
     const req = await t.run(async (ctx) => ctx.db.get(reqId));
     expect(req?.status).toBe("cancelled");
+  });
+});
+
+describe("tools read access", () => {
+  test("full listings and tool details require a signed-in user", async () => {
+    const t = convexTest(schema);
+    const ownerId = await seedUser(t, {
+      clerkId: "owner",
+      email: "owner@example.com",
+      name: "Owner",
+    });
+    const toolId = await seedTool(t, ownerId);
+
+    await expect(t.query(api.tools.listAll, {})).rejects.toThrow(
+      "Authentication required"
+    );
+    await expect(t.query(api.tools.getById, { toolId })).rejects.toThrow(
+      "Authentication required"
+    );
+
+    const asOwner = t.withIdentity({ subject: "owner" });
+    expect(await asOwner.query(api.tools.listAll, {})).toHaveLength(1);
+    expect(await asOwner.query(api.tools.getById, { toolId })).toMatchObject({
+      ownerName: "Owner",
+    });
+  });
+
+  test("the public listing exposes no owner information", async () => {
+    const t = convexTest(schema);
+    const ownerId = await seedUser(t, {
+      clerkId: "owner",
+      email: "owner@example.com",
+      name: "Owner",
+    });
+    await seedTool(t, ownerId);
+
+    const [tool] = await t.query(api.tools.listPublic, {});
+    expect(Object.keys(tool).sort()).toEqual(["_id", "category", "name"]);
   });
 });

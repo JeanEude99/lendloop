@@ -135,7 +135,7 @@ Open [http://localhost:3000](http://localhost:3000).
 npx convex run seed
 ```
 
-This creates 3 users, 7 tools, 3 borrow requests (pending/approved/declined), 1 active loan, and sample automation events. See [Seed Data](#seed-data).
+Sign in once first, so the demo loans and requests are attached to your account and your dashboard is populated. See [Seed Data](#seed-data).
 
 ---
 
@@ -285,16 +285,18 @@ Run `npx convex run seed` to populate the database with:
 
 | Entity | Count | Details |
 |--------|-------|---------|
-| Users | 3 | Alice (admin, trusted lender), Bob (regular user), Clara (regular user, trusted lender) |
-| Tools | 7 | Across power_tools, automotive, garden, cleaning, hand_tools categories |
-| Borrow Requests | 3 | 1 approved, 1 pending, 1 declined |
-| Loans | 1 | Active loan (Bob borrowing Alice's drill) |
-| Automation Events | 2 | Sample notification events for the active loan |
+| Users | 5 | Alice (admin), Bob, Clara, Marcus and Priya. Alice, Clara and Marcus are trusted lenders |
+| Tools | 15 | Every category, 3 of them owned by you |
+| Borrow Requests | 9 | Approved, pending and declined |
+| Loans | 5 | 4 active (one overdue) and 1 returned |
+| Automation Events | 6 | Notifications and one overdue reminder |
 
-**Note:** Seed users have `clerkId` values like `seed_alice_admin` — they won't match real Clerk accounts. For testing with real auth, sign in via Clerk and set the first user as admin:
+The data is attached to the first account that signed in. If nobody has signed in yet, Priya takes that place.
+
+**Note:** Seed users have `clerkId` values like `seed_alice`, so nobody can sign in as them. To make your own account an admin:
 
 ```bash
-npx convex run users:setAdmin '{"userId": "<user-id-from-convex-dashboard>"}'
+npx convex run users:grantAdmin '{"email": "you@example.com"}'
 ```
 
 Or set `CONVEX_ADMIN_CLERK_ID` to your Clerk user ID before first sign-in.

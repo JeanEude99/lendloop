@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { ToolGrid } from "@/components/tools/ToolGrid";
@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Pencil } from "lucide-react";
 
 export default function MyToolsPage() {
-  const tools = useQuery(api.tools.listMine);
+  const { isAuthenticated } = useConvexAuth();
+  const tools = useQuery(api.tools.listMine, isAuthenticated ? undefined : "skip");
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -39,6 +40,7 @@ export default function MyToolsPage() {
             condition={tool.condition}
             description={tool.description}
             isAvailable={tool.isAvailable}
+            dueBack={tool.activeLoan?.endDate}
             isOwn
             actions={
               <div className="flex w-full items-center justify-between">
@@ -47,7 +49,7 @@ export default function MyToolsPage() {
                     mode="edit"
                     tool={tool}
                     trigger={
-                      <Button variant="ghost" size="sm">
+                      <Button variant="ghost" size="sm" aria-label={`Edit ${tool.name}`}>
                         <Pencil className="h-4 w-4" />
                       </Button>
                     }
@@ -59,15 +61,14 @@ export default function MyToolsPage() {
                   />
                 </div>
                 {tool.pendingRequestCount > 0 && (
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-sm font-medium text-primary">
                     {tool.pendingRequestCount} pending request
                     {tool.pendingRequestCount > 1 ? "s" : ""}
                   </span>
                 )}
                 {tool.activeLoan && (
-                  <span className="text-xs text-primary">
-                    Lent to {tool.activeLoan.borrowerName} until{" "}
-                    {tool.activeLoan.endDate}
+                  <span className="text-sm text-foreground">
+                    With {tool.activeLoan.borrowerName}
                   </span>
                 )}
               </div>

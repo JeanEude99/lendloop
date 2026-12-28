@@ -1,11 +1,10 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import {
   query,
   mutation,
   internalMutation,
   QueryCtx,
 } from "./_generated/server";
-import { Id } from "./_generated/dataModel";
 
 export async function getUserByClerkId(
   ctx: QueryCtx,
@@ -77,13 +76,26 @@ export const setAdmin = mutation({
   args: { userId: v.id("users") },
   handler: async (ctx, { userId }) => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
+    if (!identity) throw new ConvexError("Not authenticated");
 
     const caller = await getUserByClerkId(ctx, identity.subject);
     if (!caller || caller.role !== "admin") {
-      throw new Error("Only admins can promote users");
+      throw new ConvexError("Only admins can promote users");
     }
 
     await ctx.db.patch(userId, { role: "admin" });
+  },
+});
+
+// Internal, so only someone with deployment access can run it from the CLI.
+export const grantAdmin = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .unique();
+    if (!user) throw new ConvexError(`No user with email ${email}`);
+    await ctx.db.patch(user._id, { role: "admin" });
   },
 });

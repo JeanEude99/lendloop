@@ -1,31 +1,29 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "../../../convex/_generated/api";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getErrorMessage } from "@/lib/errors";
 import { Handshake, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { AutomationTimeline } from "./AutomationTimeline";
+import { LoanCard } from "./LoanCard";
 
 export function ActiveLoans() {
-  const loans = useQuery(api.loans.listMyActiveLoans);
+  const { isAuthenticated } = useConvexAuth();
+  const loans = useQuery(api.loans.listMyActiveLoans, isAuthenticated ? undefined : "skip");
   const markReturned = useMutation(api.loans.markReturned);
-  const [returning, setReturning] = useState<string | null>(null);
+  const [returning, setReturning] = useState<Id<"loans"> | null>(null);
+  const [error, setError] = useState("");
 
-  async function handleReturn(loanId: any) {
+  async function handleReturn(loanId: Id<"loans">) {
+    setError("");
     setReturning(loanId);
     try {
       await markReturned({ loanId });
-    } catch {
-      // silently fail
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not mark this loan as returned. Try again."));
     } finally {
       setReturning(null);
     }
@@ -35,15 +33,13 @@ export function ActiveLoans() {
     return (
       <div className="space-y-3">
         {[1, 2].map((i) => (
-          <Skeleton key={i} className="h-24 w-full rounded-xl" />
+          <Skeleton key={i} className="h-32 w-full rounded-xl" />
         ))}
       </div>
     );
   }
 
-  const all = [...loans.asLender, ...loans.asBorrower];
-
-  if (all.length === 0) {
+  if (loans.asLender.length === 0 && loans.asBorrower.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center">
         <Handshake className="h-12 w-12 text-muted-foreground/50" />
@@ -55,76 +51,46 @@ export function ActiveLoans() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-8">
+      {error && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
       {loans.asLender.length > 0 && (
-        <>
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-            Tools You Lent Out
-          </h3>
+        <section className="space-y-3">
+          <h3 className="text-lg font-semibold">Tools you lent</h3>
           {loans.asLender.map((loan) => (
-            <Card key={loan._id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <CardTitle className="text-base">
-                      {loan.toolName}
-                    </CardTitle>
-                    <p className="text-sm text-muted-foreground">
-                      Borrowed by {loan.borrowerName}
-                    </p>
-                  </div>
-                  <Badge variant="default">Lent</Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  {loan.startDate} → {loan.endDate}
-                </p>
+            <LoanCard
+              key={loan._id}
+              loan={loan}
+              counterpart={`With ${loan.borrowerName}`}
+              action={
                 <Button
                   size="sm"
-                  className="mt-3"
+                  variant="outline"
                   onClick={() => handleReturn(loan._id)}
                   disabled={returning !== null}
                 >
-                  <RotateCcw className="mr-1 h-4 w-4" />
-                  Mark as Returned
+                  <RotateCcw className="h-4 w-4" />
+                  Mark as returned
                 </Button>
-                <AutomationTimeline referenceId={loan._id} />
-              </CardContent>
-            </Card>
+              }
+            />
           ))}
-        </>
+        </section>
       )}
-
       {loans.asBorrower.length > 0 && (
-        <>
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-            Tools You Borrowed
-          </h3>
+        <section className="space-y-3">
+          <h3 className="text-lg font-semibold">Tools you borrowed</h3>
           {loans.asBorrower.map((loan) => (
-            <Card key={loan._id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <CardTitle className="text-base">
-                      {loan.toolName}
-                    </CardTitle>
-                    <p className="text-sm text-muted-foreground">
-                      From {loan.lenderName}
-                    </p>
-                  </div>
-                  <Badge variant="secondary">Borrowed</Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  {loan.startDate} → {loan.endDate}
-                </p>
-                <AutomationTimeline referenceId={loan._id} />
-              </CardContent>
-            </Card>
+            <LoanCard
+              key={loan._id}
+              loan={loan}
+              counterpart={`From ${loan.lenderName}`}
+            />
           ))}
-        </>
+        </section>
       )}
     </div>
   );

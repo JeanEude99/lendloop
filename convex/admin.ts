@@ -1,5 +1,5 @@
-import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { ConvexError, v } from "convex/values";
+import { query, mutation, MutationCtx } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 
 export const stats = query({
@@ -117,7 +117,7 @@ export const listAllTools = query({
 });
 
 async function logAdminAction(
-  ctx: any,
+  ctx: MutationCtx,
   action: string,
   referenceId: string,
   details: Record<string, unknown>
@@ -140,7 +140,7 @@ export const setTrustedLender = mutation({
   handler: async (ctx, { userId, trusted }) => {
     const admin = await requireAdmin(ctx);
     const target = await ctx.db.get(userId);
-    if (!target) throw new Error("User not found");
+    if (!target) throw new ConvexError("User not found");
 
     await ctx.db.patch(userId, { isTrustedLender: trusted });
     await logAdminAction(ctx, trusted ? "trust_user" : "untrust_user", userId, {
@@ -158,9 +158,9 @@ export const suspendUser = mutation({
   handler: async (ctx, { userId, suspended }) => {
     const admin = await requireAdmin(ctx);
     const target = await ctx.db.get(userId);
-    if (!target) throw new Error("User not found");
+    if (!target) throw new ConvexError("User not found");
     if (target.role === "admin") {
-      throw new Error("Cannot suspend another admin");
+      throw new ConvexError("Cannot suspend another admin");
     }
 
     await ctx.db.patch(userId, { isSuspended: suspended });

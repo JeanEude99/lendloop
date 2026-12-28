@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { toolCategory, toolCondition } from "./schema";
 import { requireAuth, requireAdmin } from "./lib/auth";
@@ -38,6 +38,7 @@ export const listAll = query({
     category: v.optional(toolCategory),
   },
   handler: async (ctx, { category }) => {
+    await requireAuth(ctx);
     let tools;
     if (category) {
       tools = await ctx.db
@@ -129,6 +130,7 @@ export const listMine = query({
 export const getById = query({
   args: { toolId: v.id("tools") },
   handler: async (ctx, { toolId }) => {
+    await requireAuth(ctx);
     const tool = await ctx.db.get(toolId);
     if (!tool) return null;
 
@@ -161,14 +163,14 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const user = await requireAuth(ctx);
     if (user.isSuspended) {
-      throw new Error("Your account is suspended");
+      throw new ConvexError("Your account is suspended");
     }
 
     if (args.name.length === 0 || args.name.length > 100) {
-      throw new Error("Name must be 1-100 characters");
+      throw new ConvexError("Name must be 1-100 characters");
     }
     if (args.description.length > 500) {
-      throw new Error("Description must be at most 500 characters");
+      throw new ConvexError("Description must be at most 500 characters");
     }
 
     return ctx.db.insert("tools", {
@@ -195,16 +197,16 @@ export const update = mutation({
     const user = await requireAuth(ctx);
     const tool = await ctx.db.get(toolId);
 
-    if (!tool) throw new Error("Tool not found");
+    if (!tool) throw new ConvexError("Tool not found");
     if (tool.ownerId !== user._id && user.role !== "admin") {
-      throw new Error("You can only edit your own tools");
+      throw new ConvexError("You can only edit your own tools");
     }
 
     if (fields.name.length === 0 || fields.name.length > 100) {
-      throw new Error("Name must be 1-100 characters");
+      throw new ConvexError("Name must be 1-100 characters");
     }
     if (fields.description.length > 500) {
-      throw new Error("Description must be at most 500 characters");
+      throw new ConvexError("Description must be at most 500 characters");
     }
 
     await ctx.db.patch(toolId, fields);
@@ -217,9 +219,9 @@ export const remove = mutation({
     const user = await requireAuth(ctx);
     const tool = await ctx.db.get(toolId);
 
-    if (!tool) throw new Error("Tool not found");
+    if (!tool) throw new ConvexError("Tool not found");
     if (tool.ownerId !== user._id && user.role !== "admin") {
-      throw new Error("You can only delete your own tools");
+      throw new ConvexError("You can only delete your own tools");
     }
 
     const activeLoan = await ctx.db
@@ -229,7 +231,7 @@ export const remove = mutation({
       .first();
 
     if (activeLoan) {
-      throw new Error("Cannot delete a tool with an active loan");
+      throw new ConvexError("Cannot delete a tool with an active loan");
     }
 
     const pendingRequests = await ctx.db
@@ -251,7 +253,7 @@ export const adminRemove = mutation({
   handler: async (ctx, { toolId }) => {
     await requireAdmin(ctx);
     const tool = await ctx.db.get(toolId);
-    if (!tool) throw new Error("Tool not found");
+    if (!tool) throw new ConvexError("Tool not found");
 
     const activeLoans = await ctx.db
       .query("loans")

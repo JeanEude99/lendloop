@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requireAuth } from "./lib/auth";
@@ -22,39 +22,39 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const user = await requireAuth(ctx);
     if (user.isSuspended) {
-      throw new Error("Your account is suspended");
+      throw new ConvexError("Your account is suspended");
     }
 
     const tool = await ctx.db.get(args.toolId);
-    if (!tool) throw new Error("Tool not found");
+    if (!tool) throw new ConvexError("Tool not found");
     if (tool.ownerId === user._id) {
-      throw new Error("You cannot borrow your own tool");
+      throw new ConvexError("You cannot borrow your own tool");
     }
     if (!tool.isAvailable) {
-      throw new Error("Tool is no longer available");
+      throw new ConvexError("Tool is no longer available");
     }
     if (tool.isSuspended) {
-      throw new Error("This tool has been suspended");
+      throw new ConvexError("This tool has been suspended");
     }
 
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
     if (!dateRegex.test(args.startDate) || isNaN(Date.parse(args.startDate))) {
-      throw new Error("Invalid start date format (expected YYYY-MM-DD)");
+      throw new ConvexError("Invalid start date format (expected YYYY-MM-DD)");
     }
     if (!dateRegex.test(args.endDate) || isNaN(Date.parse(args.endDate))) {
-      throw new Error("Invalid end date format (expected YYYY-MM-DD)");
+      throw new ConvexError("Invalid end date format (expected YYYY-MM-DD)");
     }
 
     const today = new Date().toISOString().split("T")[0];
     if (args.startDate < today) {
-      throw new Error("Start date must be today or later");
+      throw new ConvexError("Start date must be today or later");
     }
     if (args.endDate <= args.startDate) {
-      throw new Error("End date must be after start date");
+      throw new ConvexError("End date must be after start date");
     }
 
     if (args.message && args.message.length > 500) {
-      throw new Error("Message must be at most 500 characters");
+      throw new ConvexError("Message must be at most 500 characters");
     }
 
     const existingLoans = await ctx.db
@@ -65,7 +65,7 @@ export const create = mutation({
 
     for (const loan of existingLoans) {
       if (datesOverlap(args.startDate, args.endDate, loan.startDate, loan.endDate)) {
-        throw new Error("Requested dates overlap with an existing loan");
+        throw new ConvexError("Requested dates overlap with an existing loan");
       }
     }
 
@@ -98,15 +98,15 @@ export const approve = mutation({
     const user = await requireAuth(ctx);
 
     const request = await ctx.db.get(requestId);
-    if (!request) throw new Error("Request not found");
+    if (!request) throw new ConvexError("Request not found");
     if (request.status !== "pending") {
-      throw new Error("Request is no longer pending");
+      throw new ConvexError("Request is no longer pending");
     }
 
     const tool = await ctx.db.get(request.toolId);
-    if (!tool) throw new Error("Tool not found");
+    if (!tool) throw new ConvexError("Tool not found");
     if (tool.ownerId !== user._id) {
-      throw new Error("Only the tool owner can approve requests");
+      throw new ConvexError("Only the tool owner can approve requests");
     }
 
     const conflictingLoans = await ctx.db
@@ -117,7 +117,7 @@ export const approve = mutation({
 
     for (const loan of conflictingLoans) {
       if (datesOverlap(request.startDate, request.endDate, loan.startDate, loan.endDate)) {
-        throw new Error("Conflicting loan exists — another request was approved first");
+        throw new ConvexError("Conflicting loan exists — another request was approved first");
       }
     }
 
@@ -173,15 +173,15 @@ export const decline = mutation({
     const user = await requireAuth(ctx);
 
     const request = await ctx.db.get(requestId);
-    if (!request) throw new Error("Request not found");
+    if (!request) throw new ConvexError("Request not found");
     if (request.status !== "pending") {
-      throw new Error("Request is no longer pending");
+      throw new ConvexError("Request is no longer pending");
     }
 
     const tool = await ctx.db.get(request.toolId);
-    if (!tool) throw new Error("Tool not found");
+    if (!tool) throw new ConvexError("Tool not found");
     if (tool.ownerId !== user._id) {
-      throw new Error("Only the tool owner can decline requests");
+      throw new ConvexError("Only the tool owner can decline requests");
     }
 
     await ctx.db.patch(requestId, {
@@ -206,12 +206,12 @@ export const cancel = mutation({
     const user = await requireAuth(ctx);
 
     const request = await ctx.db.get(requestId);
-    if (!request) throw new Error("Request not found");
+    if (!request) throw new ConvexError("Request not found");
     if (request.borrowerId !== user._id) {
-      throw new Error("You can only cancel your own requests");
+      throw new ConvexError("You can only cancel your own requests");
     }
     if (request.status !== "pending") {
-      throw new Error("Only pending requests can be cancelled");
+      throw new ConvexError("Only pending requests can be cancelled");
     }
 
     await ctx.db.patch(requestId, { status: "cancelled" });

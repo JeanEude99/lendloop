@@ -3,6 +3,20 @@ import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Webhook } from "svix";
 
+type ClerkUserEvent =
+  | {
+      type: "user.created" | "user.updated";
+      data: {
+        id: string;
+        email_addresses?: { id: string; email_address: string }[];
+        primary_email_address_id: string | null;
+        first_name: string | null;
+        last_name: string | null;
+        image_url?: string;
+      };
+    }
+  | { type: "user.deleted"; data: { id: string } };
+
 const http = httpRouter();
 
 async function timingSafeEqual(a: string, b: string): Promise<boolean> {
@@ -58,13 +72,14 @@ http.route({
     const body = await request.text();
 
     const wh = new Webhook(webhookSecret);
-    let event: any;
+    let event: ClerkUserEvent;
     try {
-      event = wh.verify(body, {
+      wh.verify(body, {
         "svix-id": svixId,
         "svix-timestamp": svixTimestamp,
         "svix-signature": svixSignature,
       });
+      event = JSON.parse(body);
     } catch {
       console.error("[clerk-webhook] Invalid signature");
       return new Response("Invalid signature", { status: 401 });
@@ -76,7 +91,7 @@ http.route({
         const { id, email_addresses, first_name, last_name, image_url } =
           event.data;
         const primaryEmail = email_addresses?.find(
-          (e: { id: string }) => e.id === event.data.primary_email_address_id
+          (e) => e.id === event.data.primary_email_address_id
         );
         await ctx.runMutation(internal.users.upsertFromClerk, {
           clerkId: id,

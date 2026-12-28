@@ -12,6 +12,7 @@ import {
   DialogTrigger,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { getErrorMessage } from "@/lib/errors";
 import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
 
@@ -37,8 +38,8 @@ export function DeleteToolDialog({
     try {
       await removeTool({ toolId });
       setOpen(false);
-    } catch (err: any) {
-      setError(err.message ?? "Failed to delete");
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not delete this tool. Try again."));
     } finally {
       setDeleting(false);
     }
@@ -46,10 +47,17 @@ export function DeleteToolDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive">
-          <Trash2 className="h-4 w-4" />
-        </Button>
+      <DialogTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-destructive"
+            aria-label={`Delete ${toolName}`}
+          />
+        }
+      >
+        <Trash2 className="h-4 w-4" />
       </DialogTrigger>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>

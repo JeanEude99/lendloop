@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -11,16 +11,40 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { getCategoryLabel, getConditionLabel } from "@/lib/categories";
+import { getErrorMessage } from "@/lib/errors";
 import { ArrowLeft, CalendarDays, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
+
+function BorrowSkeleton() {
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-16">
+      <div className="animate-pulse space-y-4">
+        <div className="h-8 w-48 rounded bg-muted" />
+        <div className="h-64 rounded-xl bg-muted" />
+      </div>
+    </div>
+  );
+}
 
 export default function BorrowPage() {
+  return (
+    <Suspense fallback={<BorrowSkeleton />}>
+      <BorrowForm />
+    </Suspense>
+  );
+}
+
+function BorrowForm() {
   const params = useParams();
   const router = useRouter();
   const toolId = params.toolId as Id<"tools">;
 
-  const tool = useQuery(api.tools.getById, { toolId });
+  const { isAuthenticated } = useConvexAuth();
+  const tool = useQuery(
+    api.tools.getById,
+    isAuthenticated ? { toolId } : "skip"
+  );
   const createRequest = useMutation(api.borrowRequests.create);
 
   const today = new Date().toISOString().split("T")[0];
@@ -31,14 +55,7 @@ export default function BorrowPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (tool === undefined) {
-    return (
-      <div className="mx-auto max-w-2xl px-4 py-16">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 w-48 rounded bg-muted" />
-          <div className="h-64 rounded-xl bg-muted" />
-        </div>
-      </div>
-    );
+    return <BorrowSkeleton />;
   }
 
   if (tool === null) {
@@ -80,8 +97,8 @@ export default function BorrowPage() {
         message: message.trim() || undefined,
       });
       router.push("/dashboard?tab=my-requests");
-    } catch (err: any) {
-      setError(err.message || "Failed to submit request");
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not send your request. Try again."));
     } finally {
       setSubmitting(false);
     }

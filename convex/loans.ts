@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requireAuth } from "./lib/auth";
@@ -9,12 +9,12 @@ export const markReturned = mutation({
     const user = await requireAuth(ctx);
 
     const loan = await ctx.db.get(loanId);
-    if (!loan) throw new Error("Loan not found");
+    if (!loan) throw new ConvexError("Loan not found");
 
     if (loan.status === "returned") return;
 
     if (loan.lenderId !== user._id && user.role !== "admin") {
-      throw new Error("Only the lender can mark a loan as returned");
+      throw new ConvexError("Only the lender can mark a loan as returned");
     }
 
     await ctx.db.patch(loanId, {
