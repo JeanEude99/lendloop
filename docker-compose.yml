@@ -1,27 +1,35 @@
-version: "3.8"
-
 services:
   n8n:
-    image: n8nio/n8n:latest
+    image: docker.n8n.io/n8nio/n8n:3.7.6
     container_name: lendloop-n8n
     restart: unless-stopped
     ports:
-      - "5678:5678"
+      # Local only: put a TLS reverse proxy in front for anything public
+      - "127.0.0.1:5678:5678"
+    extra_hosts:
+      # Lets n8n reach a Convex backend running on this machine
+      - "host.docker.internal:host-gateway"
     environment:
-      - N8N_BASIC_AUTH_ACTIVE=true
-      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
-      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-changeme}
-      - N8N_HOST=localhost
-      - N8N_PORT=5678
-      - N8N_PROTOCOL=http
-      - WEBHOOK_URL=http://localhost:5678/
-      - GENERIC_TIMEZONE=UTC
-      - N8N_WEBHOOK_SECRET=${N8N_WEBHOOK_SECRET}
-      - N8N_BEARER_TOKEN=${N8N_BEARER_TOKEN}
-      - RESEND_API_KEY=${RESEND_API_KEY:-}
-      - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-onboarding@resend.dev}
+      # Public base URL of n8n itself (in .env, N8N_WEBHOOK_URL is the full URL Convex calls)
+      N8N_WEBHOOK_URL: ${N8N_PUBLIC_URL:-http://localhost:5678/}
+      # Print the mock emails to `docker compose logs`
+      CODE_ENABLE_STDOUT: "true"
+      GENERIC_TIMEZONE: UTC
+      # The workflows read their settings from the variables below and check
+      # signatures with Node's crypto module; n8n blocks both by default.
+      # Anyone who can edit workflows here can therefore read these values.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      CONVEX_HTTP_URL: ${CONVEX_HTTP_URL:?set CONVEX_HTTP_URL in .env}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:?set N8N_WEBHOOK_SECRET in .env}
+      N8N_BEARER_TOKEN: ${N8N_BEARER_TOKEN:?set N8N_BEARER_TOKEN in .env}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
     volumes:
       - n8n_data:/home/node/.n8n
+      - ./n8n-workflows:/lendloop/workflows:ro
+      - ./scripts/setup-n8n.mjs:/lendloop/setup-n8n.mjs:ro
 
 volumes:
   n8n_data:

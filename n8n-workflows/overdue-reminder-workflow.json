@@ -1,4 +1,5 @@
 {
+  "id": "lendloopOverdue1",
   "name": "LendLoop - Overdue Reminders",
   "nodes": [
     {
@@ -12,11 +13,14 @@
           ]
         }
       },
-      "id": "cron-trigger",
+      "id": "cron",
       "name": "Daily 09:00 UTC",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [250, 300]
+      "position": [
+        0,
+        300
+      ]
     },
     {
       "parameters": {
@@ -24,39 +28,53 @@
         "url": "={{ $env.CONVEX_HTTP_URL }}/api/overdue-loans",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
-        "options": {}
+        "options": {
+          "timeout": 15000
+        }
       },
-      "id": "fetch-overdue",
+      "id": "fetch",
       "name": "Fetch Overdue Loans",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [470, 300],
+      "position": [
+        220,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "credentials": {
         "httpHeaderAuth": {
-          "id": "CONFIGURE_ME",
+          "id": "lendloopConvex01",
           "name": "Convex Bearer Token"
         }
       }
     },
     {
       "parameters": {
-        "jsCode": "// Filter out loans already reminded today\nconst today = new Date().toISOString().split('T')[0];\nconst items = $input.all();\n\n// The HTTP response is an array — handle both wrapped and unwrapped\nlet loans = items;\nif (items.length === 1 && Array.isArray(items[0].json)) {\n  loans = items[0].json.map(l => ({ json: l }));\n}\n\nconst needsReminder = loans.filter(item => {\n  return item.json.lastReminderSentAt !== today;\n});\n\nif (needsReminder.length === 0) {\n  return []; // Nothing to process\n}\n\nreturn needsReminder;"
+        "jsCode": "// Names come from users, so escape them before they reach the HTML\nconst esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';');\nconst layout = (text, color) => `<div style=\"font-family:sans-serif;max-width:600px;margin:0 auto\">\n<h2 style=\"color:#059669\">LendLoop</h2>\n<p>${text}</p>\n<p><a href=\"${$env.APP_URL || 'http://localhost:3000'}/dashboard\" style=\"background:${color};color:#fff;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block\">View in LendLoop</a></p>\n<p style=\"color:#6b7280;font-size:12px;margin-top:24px\">Automated message from LendLoop, your neighborhood tool-lending board.</p>\n</div>`;\n\n// At most one reminder per loan and per day, even if the workflow runs twice\nconst today = new Date().toISOString().split('T')[0];\nreturn $input.all()\n  .map((item) => item.json)\n  .filter((loan) => loan.loanId && loan.lastReminderSentAt !== today)\n  .map((loan) => ({ json: {\n    loanId: loan.loanId,\n    date: today,\n    to: loan.borrowerEmail,\n    subject: 'LendLoop: overdue - ' + loan.toolName,\n    html: layout('Hi ' + esc(loan.borrowerName) + ', your loan of <strong>' + esc(loan.toolName) + '</strong> was due on <strong>' + esc(loan.endDate) + '</strong>. Please return it to ' + esc(loan.lenderName) + ' as soon as possible.', '#dc2626'),\n  } }));"
       },
-      "id": "filter-reminded",
+      "id": "filter",
       "name": "Filter Already Reminded",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [690, 300]
+      "position": [
+        440,
+        300
+      ]
     },
     {
       "parameters": {
         "options": {}
       },
-      "id": "split-batches",
+      "id": "loop",
       "name": "Process Each Loan",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
-      "position": [910, 300]
+      "position": [
+        660,
+        300
+      ]
     },
     {
       "parameters": {
@@ -64,16 +82,17 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "strict"
+            "typeValidation": "loose"
           },
           "conditions": [
             {
-              "id": "check-resend-key",
+              "id": "resend",
               "leftValue": "={{ $env.RESEND_API_KEY }}",
               "rightValue": "",
               "operator": {
                 "type": "string",
-                "operation": "isNotEmpty"
+                "operation": "notEmpty",
+                "singleValue": true
               }
             }
           ],
@@ -81,11 +100,14 @@
         },
         "options": {}
       },
-      "id": "check-resend",
+      "id": "resend",
       "name": "Resend Configured?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [1130, 300]
+      "position": [
+        880,
+        400
+      ]
     },
     {
       "parameters": {
@@ -95,30 +117,42 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"from\": \"{{ $env.RESEND_FROM_EMAIL || 'LendLoop <onboarding@resend.dev>' }}\",\n  \"to\": [\"{{ $json.borrowerEmail }}\"],\n  \"subject\": \"LendLoop: Overdue Reminder — {{ $json.toolName }}\",\n  \"html\": \"<div style='font-family: sans-serif; max-width: 600px; margin: 0 auto;'><h2 style='color: #059669;'>🔧 LendLoop</h2><p>Hi {{ $json.borrowerName }},</p><p>Your loan for <strong>{{ $json.toolName }}</strong> was due on <strong>{{ $json.endDate }}</strong>. Please return it to {{ $json.lenderName }} as soon as possible.</p><p><a href='{{ $env.APP_URL || \"http://localhost:3000\" }}/dashboard' style='background: #dc2626; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;'>View in LendLoop</a></p><p style='color: #6b7280; font-size: 12px; margin-top: 24px;'>This is an automated reminder from LendLoop — your neighborhood tool-lending board. pineapple</p></div>\"\n}",
-        "options": {}
+        "jsonBody": "={{ JSON.stringify({ from: $env.RESEND_FROM_EMAIL || 'LendLoop <onboarding@resend.dev>', to: [$json.to], subject: $json.subject, html: $json.html }) }}",
+        "options": {
+          "timeout": 15000
+        }
       },
-      "id": "send-reminder",
+      "id": "send",
       "name": "Send Reminder (Resend)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1350, 200],
+      "position": [
+        1100,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "credentials": {
         "httpHeaderAuth": {
-          "id": "CONFIGURE_ME_RESEND",
+          "id": "lendloopResend01",
           "name": "Resend API Key"
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
-        "jsCode": "// Mock reminder — log to console\nconst loan = $input.first().json;\nconsole.log('[MOCK REMINDER] Would send to:', loan.borrowerEmail);\nconsole.log('[MOCK REMINDER] Tool:', loan.toolName, '| Due:', loan.endDate);\n\nreturn [{\n  json: {\n    ...loan,\n    mock: true,\n    channel: 'mock'\n  }\n}];"
+        "jsCode": "const mail = $input.first().json;\nconsole.log('[MOCK REMINDER]', mail.subject);\nreturn [{ json: { ...mail, mock: true } }];"
       },
-      "id": "mock-reminder",
+      "id": "mock",
       "name": "Mock Reminder (Log)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1350, 400]
+      "position": [
+        1100,
+        520
+      ]
     },
     {
       "parameters": {
@@ -128,21 +162,25 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"loanId\": \"{{ $('Process Each Loan').item.json.loanId }}\",\n  \"date\": \"{{ new Date().toISOString().split('T')[0] }}\"\n}",
+        "jsonBody": "={{ JSON.stringify({ loanId: $('Process Each Loan').item.json.loanId, date: $('Process Each Loan').item.json.date }) }}",
         "options": {
-          "retry": {
-            "maxTries": 3
-          }
+          "timeout": 15000
         }
       },
-      "id": "write-back",
+      "id": "mark",
       "name": "Mark Reminded (Idempotent)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1570, 300],
+      "position": [
+        1320,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "credentials": {
         "httpHeaderAuth": {
-          "id": "CONFIGURE_ME",
+          "id": "lendloopConvex01",
           "name": "Convex Bearer Token"
         }
       }
@@ -155,78 +193,192 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"type\": \"overdue_reminder\",\n  \"status\": \"sent\",\n  \"referenceId\": \"{{ $('Process Each Loan').item.json.loanId }}\",\n  \"payload\": {\n    \"channel\": \"{{ $('Mock Reminder (Log)').item ? 'mock' : 'email' }}\",\n    \"borrowerName\": \"{{ $('Process Each Loan').item.json.borrowerName }}\"\n  }\n}",
-        "options": {}
+        "jsonBody": "={{ JSON.stringify({ type: 'overdue_reminder', status: 'sent', referenceId: $('Process Each Loan').item.json.loanId, payload: { channel: $env.RESEND_API_KEY ? 'email' : 'mock' } }) }}",
+        "options": {
+          "timeout": 15000
+        }
       },
-      "id": "log-event",
+      "id": "log",
       "name": "Log to Convex",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1790, 300],
+      "position": [
+        1540,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "credentials": {
         "httpHeaderAuth": {
-          "id": "CONFIGURE_ME",
+          "id": "lendloopConvex01",
+          "name": "Convex Bearer Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_HTTP_URL }}/api/log-event",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: 'overdue_reminder', status: 'failed', referenceId: $('Process Each Loan').item.json.loanId, payload: { channel: 'email' }, error: String($json.error?.message ?? $json.error ?? 'Send failed') }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "log-failed",
+      "name": "Log Failure to Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lendloopConvex01",
           "name": "Convex Bearer Token"
         }
       }
     }
   ],
+  "active": false,
   "connections": {
     "Daily 09:00 UTC": {
       "main": [
-        [{ "node": "Fetch Overdue Loans", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Fetch Overdue Loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Fetch Overdue Loans": {
       "main": [
-        [{ "node": "Filter Already Reminded", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Filter Already Reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Filter Already Reminded": {
       "main": [
-        [{ "node": "Process Each Loan", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Process Each Loan",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Process Each Loan": {
       "main": [
         [],
-        [{ "node": "Resend Configured?", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Resend Configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Resend Configured?": {
       "main": [
-        [{ "node": "Send Reminder (Resend)", "type": "main", "index": 0 }],
-        [{ "node": "Mock Reminder (Log)", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Send Reminder (Resend)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mock Reminder (Log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Send Reminder (Resend)": {
       "main": [
-        [{ "node": "Mark Reminded (Idempotent)", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Mark Reminded (Idempotent)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Failure to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Mock Reminder (Log)": {
       "main": [
-        [{ "node": "Mark Reminded (Idempotent)", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Mark Reminded (Idempotent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Mark Reminded (Idempotent)": {
       "main": [
-        [{ "node": "Log to Convex", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Log to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Log to Convex": {
       "main": [
-        [{ "node": "Process Each Loan", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Process Each Loan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Failure to Convex": {
+      "main": [
+        [
+          {
+            "node": "Process Each Loan",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
-  },
-  "staticData": null,
-  "tags": [
-    { "name": "lendloop" },
-    { "name": "reminders" }
-  ],
-  "triggerCount": 1
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": "lendloopErrors01"
+  }
 }

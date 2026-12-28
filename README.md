@@ -34,7 +34,7 @@ A full-stack tool-lending application where neighbors can list, browse, borrow, 
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/lendloop.git
+git clone https://github.com/JeanEude99/lendloop.git
 cd lendloop
 npm install
 ```
@@ -42,7 +42,7 @@ npm install
 ### 2. Configure Environment Variables
 
 ```bash
-cp .env.example .env.local
+cp .env.example .env
 ```
 
 Fill in the values — see [Environment Variables](#environment-variables) for details.
@@ -67,7 +67,7 @@ This will prompt you to create a new Convex project. Keep this running — it sy
 In a separate terminal, set the environment variables in Convex:
 
 ```bash
-npx convex env set N8N_WEBHOOK_URL "http://localhost:5678/webhook/lendloop-request"
+npx convex env set N8N_WEBHOOK_URL "<public-n8n-url>/webhook/lendloop-request"
 npx convex env set N8N_WEBHOOK_SECRET "<your-32-char-secret>"
 npx convex env set N8N_BEARER_TOKEN "<your-32-char-token>"
 npx convex env set CONVEX_ADMIN_CLERK_ID "<your-clerk-user-id>"
@@ -76,14 +76,14 @@ npx convex env set CONVEX_ADMIN_CLERK_ID "<your-clerk-user-id>"
 ### 4. Set Up Clerk
 
 1. Create a Clerk application at [dashboard.clerk.com](https://dashboard.clerk.com)
-2. Copy the **Publishable Key** and **Secret Key** to `.env.local`
-3. Copy the **Frontend API URL** (found under API Keys) to both `.env.local` and Convex:
+2. Copy the **Publishable Key** and **Secret Key** to `.env`
+3. Copy the **Frontend API URL** (found under API Keys) to both `.env` and Convex:
    ```bash
    npx convex env set CLERK_FRONTEND_API_URL "https://your-instance.clerk.accounts.dev"
    ```
 4. Enable the Clerk webhook:
    - Go to **Webhooks** in the Clerk dashboard
-   - Add endpoint: `<your-convex-url>/clerk-webhook`
+   - Add endpoint: `https://<your-deployment>.convex.site/clerk-webhook` (`.site`, not `.cloud`)
    - Subscribe to: `user.created`, `user.updated`, `user.deleted`
    - Copy the **Signing Secret** (starts with `whsec_`) and set it in Convex:
      ```bash
@@ -92,34 +92,29 @@ npx convex env set CONVEX_ADMIN_CLERK_ID "<your-clerk-user-id>"
 
 ### 5. Start n8n (Docker)
 
+Docker Compose reads its settings from `.env`. Fill in `CONVEX_HTTP_URL`, `N8N_WEBHOOK_SECRET` and `N8N_BEARER_TOKEN` there (same secret and token as in Convex), then:
+
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
-n8n will be available at [http://localhost:5678](http://localhost:5678).
+Open [http://localhost:5678](http://localhost:5678) and create the owner account. It exists only in your local n8n.
 
-### 6. Import n8n Workflows
+### 6. Import the n8n Workflows
 
-1. Open n8n at `http://localhost:5678`
-2. Log in with the credentials from your `.env.local` (`N8N_BASIC_AUTH_USER` / `N8N_BASIC_AUTH_PASSWORD`)
-3. For each workflow in `n8n-workflows/`:
-   - Click **Add workflow** → **Import from file**
-   - Select the JSON file
-4. Configure credentials in n8n:
-   - **Convex Bearer Token:** Create an HTTP Header Auth credential:
-     - Header Name: `Authorization`
-     - Header Value: `Bearer <your-N8N_BEARER_TOKEN>`
-   - **Resend API Key** (optional): Create an HTTP Header Auth credential:
-     - Header Name: `Authorization`
-     - Header Value: `Bearer <your-RESEND_API_KEY>`
-5. Set n8n environment variables (Settings → Variables):
-   - `CONVEX_HTTP_URL`: your Convex HTTP actions URL (e.g., `https://your-deployment.convex.site`)
-   - `N8N_WEBHOOK_SECRET`: same value as in Convex
-   - `APP_URL`: `http://localhost:3000`
-   - `RESEND_API_KEY`: your Resend key (leave empty for mock mode)
-   - `RESEND_FROM_EMAIL`: sender email address
-6. Activate all three workflows
-7. Set the **Error Workflow** as the error handler in the other two workflows' settings
+```bash
+docker compose exec n8n node /lendloop/setup-n8n.mjs
+docker compose restart n8n
+```
+
+The script creates the two credentials from the container's environment, imports the three workflows and publishes them. The error workflow is already linked to the other two.
+
+**Reaching n8n from Convex.** A Convex cloud deployment cannot call `localhost`. The overdue reminders work anyway, because n8n starts that conversation. For request notifications, pick one:
+
+- **Local Convex backend:** `npx convex deployment select local`, then `N8N_WEBHOOK_URL=http://127.0.0.1:5678/webhook/lendloop-request` in Convex and `CONVEX_HTTP_URL=http://host.docker.internal:3211` in `.env`.
+- **Tunnel:** expose port 5678 with ngrok or cloudflared and use its URL in `N8N_WEBHOOK_URL`.
+
+Until `N8N_WEBHOOK_URL` is set, Convex skips the notification and logs a message. The app keeps working.
 
 ### 7. Start Next.js
 
@@ -221,7 +216,7 @@ Sign in once first, so the demo loans and requests are attached to your account 
 
 ### HMAC-SHA256 Webhook Signing
 
-Convex actions sign webhook payloads using the Web Crypto API (`crypto.subtle.sign`). The signature is sent as `X-Signature-256: sha256=<hex>`. n8n verifies using `crypto.createHmac` with timing-safe comparison. Invalid signatures are rejected with HTTP 401.
+Convex actions sign webhook payloads using the Web Crypto API (`crypto.subtle.sign`). The signature is sent as `X-Signature-256: sha256=<hex>`. n8n recomputes it over the raw request body and compares in constant time. A wrong signature, or a signed timestamp more than 5 minutes old, is rejected with HTTP 401.
 
 ### Bearer Token Authentication (n8n → Convex)
 
@@ -246,7 +241,7 @@ All n8n callbacks to Convex HTTP endpoints include an `Authorization: Bearer <to
 All secrets are stored exclusively in environment variables (NFR-1):
 - Convex: `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`, `N8N_BEARER_TOKEN`, `CONVEX_ADMIN_CLERK_ID`, `CLERK_FRONTEND_API_URL`
 - Next.js: Clerk keys
-- n8n: credentials stored in n8n's encrypted credential store, not in workflow JSON
+- n8n: read from the container environment; `scripts/setup-n8n.mjs` copies the API tokens into n8n's encrypted credential store
 - The exported n8n workflow JSON files contain **no hardcoded secrets**
 
 ---
@@ -261,17 +256,20 @@ All secrets are stored exclusively in environment variables (NFR-1):
 | `overdue-reminder-workflow.json` | Daily overdue loan reminders | Cron (09:00 UTC) |
 | `error-workflow.json` | Captures failures from other workflows | Error Trigger |
 
-### Credential Setup in n8n
+### Credentials
 
-1. **Convex Bearer Token** — used by all HTTP Request nodes calling Convex:
-   - Type: HTTP Header Auth
-   - Header Name: `Authorization`
-   - Header Value: `Bearer <N8N_BEARER_TOKEN value>`
+`scripts/setup-n8n.mjs` creates both as HTTP Header Auth credentials (`Authorization: Bearer <token>`):
 
-2. **Resend API Key** (optional) — used by email-sending nodes:
-   - Type: HTTP Header Auth
-   - Header Name: `Authorization`
-   - Header Value: `Bearer <RESEND_API_KEY value>`
+1. **Convex Bearer Token**, from `N8N_BEARER_TOKEN`: used by every call to Convex
+2. **Resend API Key**, from `RESEND_API_KEY`: used only when that variable is set
+
+After changing either value in `.env`, run `docker compose up -d` and the two commands of step 6 again.
+
+### Failure Handling
+
+- HTTP calls are retried up to 3 times.
+- If one reminder email fails, it is logged as `failed` in Convex and the loop continues with the next loan. That loan is not marked as reminded, so it is retried the next day.
+- Any other failure triggers the error workflow, which writes a `failed` event to Convex.
 
 ### Mock Mode
 
@@ -315,6 +313,7 @@ See `.env.example` for the full list. Key variables:
 | `CLERK_FRONTEND_API_URL` | Convex | Clerk Frontend API URL for auth config |
 | `CLERK_WEBHOOK_SECRET` | Convex | Clerk webhook signing secret (starts with `whsec_`) |
 | `CONVEX_ADMIN_CLERK_ID` | Convex | Clerk user ID of the first admin |
+| `CONVEX_HTTP_URL` | n8n | Convex HTTP actions URL (ends in `.convex.site`) |
 | `N8N_WEBHOOK_URL` | Convex | n8n webhook endpoint URL |
 | `N8N_WEBHOOK_SECRET` | Convex + n8n | Shared HMAC secret (min 32 chars) |
 | `N8N_BEARER_TOKEN` | Convex + n8n | Bearer token for n8n → Convex callbacks |

@@ -260,8 +260,7 @@ default-src 'self'; script-src 'self' https://clerk.com; connect-src 'self' http
 **What:** Prevent replayed webhook payloads from being processed twice.
 **Why:** An attacker who captures a valid webhook could replay it to trigger duplicate actions.
 **How:**
-- Add a `timestamp` to the HMAC-signed payload (already included)
-- Reject webhooks older than 5 minutes
+- Already in place: the signed payload carries a `timestamp` and n8n rejects anything older than 5 minutes
 - Store processed webhook IDs in a short-TTL table to detect replays
 
 ---
@@ -271,15 +270,15 @@ default-src 'self'; script-src 'self' https://clerk.com; connect-src 'self' http
 ### HMAC Webhook Secret (`N8N_WEBHOOK_SECRET`)
 
 1. Generate a new secret
-2. Update n8n environment variable with the new secret
+2. Update `.env`, then recreate the container: `docker compose up -d`
 3. Update Convex: `npx convex env set N8N_WEBHOOK_SECRET "<new-secret>"`
-4. Both services read the secret at runtime — no restart needed for Convex; restart n8n or update its variable store
+4. Both services read the secret at runtime — no restart needed for Convex
 
 **Zero-downtime rotation:** To avoid rejected webhooks during the transition, temporarily accept both old and new secrets by checking against an array. Remove the old secret after confirming all systems are updated.
 
 ### Bearer Token (`N8N_BEARER_TOKEN`)
 
-Same procedure as the webhook secret. Update in both Convex and n8n simultaneously.
+Same procedure as the webhook secret. Update both sides, then run `scripts/setup-n8n.mjs` in the container again to refresh the stored credential.
 
 ### Resend API Key
 

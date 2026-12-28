@@ -1,23 +1,30 @@
 {
+  "id": "lendloopErrors01",
   "name": "LendLoop - Error Handler",
   "nodes": [
     {
       "parameters": {},
-      "id": "error-trigger",
+      "id": "trigger",
       "name": "Error Trigger",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
-      "position": [250, 300]
+      "position": [
+        0,
+        300
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// Extract error details for logging\nconst errorData = $input.first().json;\n\nconst errorLog = {\n  timestamp: new Date().toISOString(),\n  workflowName: errorData.workflow?.name || 'Unknown',\n  workflowId: errorData.workflow?.id || 'Unknown',\n  executionId: errorData.execution?.id || 'Unknown',\n  errorMessage: errorData.execution?.error?.message || 'Unknown error',\n  errorNode: errorData.execution?.lastNodeExecuted || 'Unknown',\n};\n\nconsole.error('[LENDLOOP ERROR]', JSON.stringify(errorLog, null, 2));\n\nreturn [{ json: errorLog }];"
+        "jsCode": "// A failed trigger reports under \"trigger\", a failed run under \"execution\"\nconst { workflow, execution, trigger } = $input.first().json;\nconst details = {\n  type: workflow?.id === 'lendloopOverdue1' ? 'overdue_reminder' : 'request_notification',\n  workflowName: workflow?.name ?? 'Unknown',\n  executionId: String(execution?.id ?? 'none'),\n  errorNode: execution?.lastNodeExecuted ?? 'Unknown',\n  message: execution?.error?.message ?? trigger?.error?.message ?? 'Unknown error',\n};\nconsole.error('[LENDLOOP ERROR]', JSON.stringify(details));\nreturn [{ json: details }];"
       },
-      "id": "log-error",
+      "id": "details",
       "name": "Log Error Details",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [470, 300]
+      "position": [
+        220,
+        300
+      ]
     },
     {
       "parameters": {
@@ -27,45 +34,57 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"type\": \"request_notification\",\n  \"status\": \"failed\",\n  \"referenceId\": \"error-{{ $json.executionId }}\",\n  \"payload\": {\n    \"workflowName\": \"{{ $json.workflowName }}\",\n    \"errorNode\": \"{{ $json.errorNode }}\",\n    \"channel\": \"error\"\n  },\n  \"error\": \"{{ $json.errorMessage }}\"\n}",
+        "jsonBody": "={{ JSON.stringify({ type: $json.type, status: 'failed', referenceId: 'error-' + $json.executionId, payload: { workflowName: $json.workflowName, errorNode: $json.errorNode, channel: 'error' }, error: $json.message }) }}",
         "options": {
-          "retry": {
-            "maxTries": 2
-          }
+          "timeout": 15000
         }
       },
-      "id": "log-to-convex",
+      "id": "log",
       "name": "Log Error to Convex",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [690, 300],
+      "position": [
+        440,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "credentials": {
         "httpHeaderAuth": {
-          "id": "CONFIGURE_ME",
+          "id": "lendloopConvex01",
           "name": "Convex Bearer Token"
         }
       }
     }
   ],
+  "active": false,
   "connections": {
     "Error Trigger": {
       "main": [
-        [{ "node": "Log Error Details", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Log Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Log Error Details": {
       "main": [
-        [{ "node": "Log Error to Convex", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Log Error to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
-  },
-  "staticData": null,
-  "tags": [
-    { "name": "lendloop" },
-    { "name": "error-handling" }
-  ],
-  "triggerCount": 1
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  }
 }

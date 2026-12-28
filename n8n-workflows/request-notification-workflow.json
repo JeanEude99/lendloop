@@ -1,48 +1,38 @@
 {
+  "id": "lendloopRequest1",
   "name": "LendLoop - Request Notification",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
         "path": "lendloop-request",
-        "responseMode": "lastNode",
-        "options": {}
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
       },
-      "id": "webhook-trigger",
+      "id": "webhook",
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 300]
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "lendloop-request"
     },
     {
       "parameters": {
-        "jsCode": "// HMAC-SHA256 signature verification\nconst crypto = require('crypto');\n\nconst body = JSON.stringify($input.first().json);\nconst receivedSignature = $input.first().headers['x-signature-256'];\nconst secret = $env.N8N_WEBHOOK_SECRET;\n\nif (!secret) {\n  throw new Error('N8N_WEBHOOK_SECRET not configured');\n}\n\nif (!receivedSignature) {\n  throw new Error('Missing X-Signature-256 header');\n}\n\nconst expectedSignature = 'sha256=' + crypto\n  .createHmac('sha256', secret)\n  .update(body)\n  .digest('hex');\n\nif (!crypto.timingSafeEqual(\n  Buffer.from(receivedSignature),\n  Buffer.from(expectedSignature)\n)) {\n  throw new Error('Invalid HMAC signature');\n}\n\nreturn $input.all();"
+        "jsCode": "// Check the signature against the exact bytes Convex signed\nconst crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET;\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET not configured');\n\nconst raw = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst received = Buffer.from(String($input.first().json.headers['x-signature-256'] ?? ''));\nconst expected = Buffer.from('sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex'));\nif (received.length !== expected.length || !crypto.timingSafeEqual(received, expected)) {\n  return [{ json: { valid: false } }];\n}\n\n// The timestamp is signed too: refuse old payloads so a captured one cannot be replayed later\nconst event = JSON.parse(raw.toString('utf8'));\nconst age = Math.abs(Date.now() - Date.parse(event.timestamp));\nreturn [{ json: { ...event, valid: age <= 5 * 60 * 1000 } }];"
       },
-      "id": "hmac-verify",
+      "id": "verify",
       "name": "Verify HMAC",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [470, 300]
-    },
-    {
-      "parameters": {
-        "method": "GET",
-        "url": "={{ $env.CONVEX_HTTP_URL }}/api/get-user-email?referenceId={{ $json.requestId }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "options": {}
-      },
-      "id": "fetch-email",
-      "name": "Fetch Recipient Email",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [690, 300],
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "CONFIGURE_ME",
-          "name": "Convex Bearer Token"
-        }
-      }
+      "position": [
+        220,
+        300
+      ]
     },
     {
       "parameters": {
@@ -50,16 +40,17 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "strict"
+            "typeValidation": "loose"
           },
           "conditions": [
             {
-              "id": "check-resend-key",
-              "leftValue": "={{ $env.RESEND_API_KEY }}",
+              "id": "valid",
+              "leftValue": "={{ $json.valid }}",
               "rightValue": "",
               "operator": {
-                "type": "string",
-                "operation": "isNotEmpty"
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
               }
             }
           ],
@@ -67,11 +58,122 @@
         },
         "options": {}
       },
-      "id": "check-resend",
+      "id": "valid",
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: \"Invalid signature\" }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "reject",
+      "name": "Reject (401)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "accept",
+      "name": "Accept (202)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CONVEX_HTTP_URL }}/api/get-user-email?referenceId={{ encodeURIComponent($('Verify HMAC').first().json.requestId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "fetch-email",
+      "name": "Fetch Recipient Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lendloopConvex01",
+          "name": "Convex Bearer Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Names come from users, so escape them before they reach the HTML\nconst esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';');\nconst layout = (text, color) => `<div style=\"font-family:sans-serif;max-width:600px;margin:0 auto\">\n<h2 style=\"color:#059669\">LendLoop</h2>\n<p>${text}</p>\n<p><a href=\"${$env.APP_URL || 'http://localhost:3000'}/dashboard\" style=\"background:${color};color:#fff;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block\">View in LendLoop</a></p>\n<p style=\"color:#6b7280;font-size:12px;margin-top:24px\">Automated message from LendLoop, your neighborhood tool-lending board.</p>\n</div>`;\n\nconst event = $('Verify HMAC').first().json;\nconst people = $input.first().json;\nconst tool = '<strong>' + esc(event.toolName) + '</strong>';\nconst messages = {\n  request_created: { to: people.lenderEmail, subject: 'New borrow request', text: esc(event.borrowerName) + ' wants to borrow your ' + tool + '.' },\n  request_approved: { to: people.borrowerEmail, subject: 'Request approved', text: esc(event.lenderName) + ' approved your request for ' + tool + '.' },\n  request_declined: { to: people.borrowerEmail, subject: 'Request declined', text: esc(event.lenderName) + ' declined your request for ' + tool + '.' },\n};\nconst message = messages[event.eventType];\nif (!message) throw new Error('Unknown event type: ' + event.eventType);\nif (!message.to) throw new Error('No recipient email for request ' + event.requestId);\n\nreturn [{ json: {\n  requestId: event.requestId,\n  eventType: event.eventType,\n  to: message.to,\n  subject: 'LendLoop: ' + message.subject + ' - ' + event.toolName,\n  html: layout(message.text, '#059669'),\n} }];"
+      },
+      "id": "prepare",
+      "name": "Prepare Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "resend",
+              "leftValue": "={{ $env.RESEND_API_KEY }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "resend",
       "name": "Resend Configured?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [910, 300]
+      "position": [
+        1320,
+        200
+      ]
     },
     {
       "parameters": {
@@ -81,30 +183,41 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"from\": \"{{ $env.RESEND_FROM_EMAIL || 'LendLoop <onboarding@resend.dev>' }}\",\n  \"to\": [\"{{ $('Fetch Recipient Email').item.json.eventType === 'request_created' ? $('Fetch Recipient Email').item.json.lenderEmail : $('Fetch Recipient Email').item.json.borrowerEmail }}\"],\n  \"subject\": \"LendLoop: {{ $json.eventType === 'request_created' ? 'New Borrow Request' : $json.eventType === 'request_approved' ? 'Request Approved' : 'Request Declined' }} — {{ $json.toolName }}\",\n  \"html\": \"<div style='font-family: sans-serif; max-width: 600px; margin: 0 auto;'><h2 style='color: #059669;'>🔧 LendLoop</h2><p>{{ $json.eventType === 'request_created' ? $json.borrowerName + ' wants to borrow your tool: <strong>' + $json.toolName + '</strong>' : $json.eventType === 'request_approved' ? 'Great news! ' + $json.lenderName + ' approved your request for <strong>' + $json.toolName + '</strong>' : $json.lenderName + ' declined your request for <strong>' + $json.toolName + '</strong>' }}</p><p><a href='{{ $env.APP_URL || \"http://localhost:3000\" }}/dashboard' style='background: #059669; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;'>View in LendLoop</a></p><p style='color: #6b7280; font-size: 12px; margin-top: 24px;'>This is an automated notification from LendLoop — your neighborhood tool-lending board. pineapple</p></div>\"\n}",
-        "options": {}
+        "jsonBody": "={{ JSON.stringify({ from: $env.RESEND_FROM_EMAIL || 'LendLoop <onboarding@resend.dev>', to: [$json.to], subject: $json.subject, html: $json.html }) }}",
+        "options": {
+          "timeout": 15000
+        }
       },
-      "id": "send-email",
+      "id": "send",
       "name": "Send Email (Resend)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1130, 200],
+      "position": [
+        1540,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "credentials": {
         "httpHeaderAuth": {
-          "id": "CONFIGURE_ME_RESEND",
+          "id": "lendloopResend01",
           "name": "Resend API Key"
         }
       }
     },
     {
       "parameters": {
-        "jsCode": "// Mock email — log to console when Resend is not configured\nconst data = $input.first().json;\nconsole.log('[MOCK EMAIL] Would send to:', data.eventType === 'request_created' ? data.lenderEmail : data.borrowerEmail);\nconsole.log('[MOCK EMAIL] Event:', data.eventType, '| Tool:', $('Webhook Trigger').item.json.toolName);\n\nreturn [{\n  json: {\n    mock: true,\n    channel: 'mock',\n    recipient: data.eventType === 'request_created' ? data.lenderEmail : data.borrowerEmail,\n    eventType: $('Webhook Trigger').item.json.eventType,\n    toolName: $('Webhook Trigger').item.json.toolName\n  }\n}];"
+        "jsCode": "const mail = $input.first().json;\nconsole.log('[MOCK EMAIL]', mail.eventType, '|', mail.subject);\nreturn [{ json: { ...mail, mock: true } }];"
       },
-      "id": "mock-email",
+      "id": "mock",
       "name": "Mock Email (Log)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1130, 400]
+      "position": [
+        1540,
+        300
+      ]
     },
     {
       "parameters": {
@@ -114,78 +227,149 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"type\": \"request_notification\",\n  \"status\": \"sent\",\n  \"referenceId\": \"{{ $('Webhook Trigger').item.json.requestId }}\",\n  \"payload\": {\n    \"eventType\": \"{{ $('Webhook Trigger').item.json.eventType }}\",\n    \"channel\": \"{{ $('Mock Email (Log)').item ? 'mock' : 'email' }}\"\n  }\n}",
-        "options": {}
+        "jsonBody": "={{ JSON.stringify({ type: 'request_notification', status: 'sent', referenceId: $('Prepare Email').first().json.requestId, payload: { eventType: $('Prepare Email').first().json.eventType, channel: $('Mock Email (Log)').isExecuted ? 'mock' : 'email' } }) }}",
+        "options": {
+          "timeout": 15000
+        }
       },
-      "id": "log-event",
+      "id": "log",
       "name": "Log to Convex",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1350, 300],
+      "position": [
+        1760,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "credentials": {
         "httpHeaderAuth": {
-          "id": "CONFIGURE_ME",
+          "id": "lendloopConvex01",
           "name": "Convex Bearer Token"
         }
       }
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={ \"ok\": true }"
-      },
-      "id": "respond",
-      "name": "Respond OK",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
-      "position": [1570, 300]
     }
   ],
+  "active": false,
   "connections": {
     "Webhook Trigger": {
       "main": [
-        [{ "node": "Verify HMAC", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Verify HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Verify HMAC": {
       "main": [
-        [{ "node": "Fetch Recipient Email", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Accept (202)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject (401)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept (202)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Recipient Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Fetch Recipient Email": {
       "main": [
-        [{ "node": "Resend Configured?", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Prepare Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Email": {
+      "main": [
+        [
+          {
+            "node": "Resend Configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Resend Configured?": {
       "main": [
-        [{ "node": "Send Email (Resend)", "type": "main", "index": 0 }],
-        [{ "node": "Mock Email (Log)", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Send Email (Resend)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mock Email (Log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Send Email (Resend)": {
       "main": [
-        [{ "node": "Log to Convex", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Log to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Mock Email (Log)": {
       "main": [
-        [{ "node": "Log to Convex", "type": "main", "index": 0 }]
-      ]
-    },
-    "Log to Convex": {
-      "main": [
-        [{ "node": "Respond OK", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Log to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
-  },
-  "staticData": null,
-  "tags": [
-    { "name": "lendloop" },
-    { "name": "notifications" }
-  ],
-  "triggerCount": 1
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": "lendloopErrors01"
+  }
 }
