@@ -179,7 +179,7 @@ Sign in once first, so the demo loans and requests are attached to your account 
 1. User authenticates via **Clerk** (hosted UI)
 2. Clerk webhook syncs user data to **Convex** `users` table
 3. All mutations verify RBAC via `requireAuth`/`requireAdmin` helpers
-4. On borrow request create/approve/decline, Convex schedules a webhook dispatch action
+4. On borrow request create/approve/decline and on return, Convex schedules a webhook dispatch action
 5. The action signs the payload with **HMAC-SHA256** and POSTs to n8n
 6. n8n verifies the signature, fetches the recipient email from Convex (data minimization), sends the email via **Resend** (or logs mock), and writes the event back to Convex
 7. The overdue reminder workflow runs on a **daily cron** (09:00 UTC), independently fetching overdue loans
@@ -252,7 +252,7 @@ All secrets are stored exclusively in environment variables (NFR-1):
 
 | File | Purpose | Trigger |
 |------|---------|---------|
-| `request-notification-workflow.json` | Email on request create/approve/decline | Webhook (POST) |
+| `request-notification-workflow.json` | Email on request create/approve/decline, and on return | Webhook (POST) |
 | `overdue-reminder-workflow.json` | Daily overdue loan reminders | Cron (09:00 UTC) |
 | `error-workflow.json` | Captures failures from other workflows | Error Trigger |
 
