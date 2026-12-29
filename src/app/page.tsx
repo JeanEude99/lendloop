@@ -80,10 +80,10 @@ export default function Home() {
                 </Link>
               ) : (
                 <Link
-                  href="/sign-up"
+                  href="/sign-in"
                   className={cn(buttonVariants(), "h-11 px-5 text-base")}
                 >
-                  Create an account
+                  Sign in to lend or borrow
                 </Link>
               )}
               <a
